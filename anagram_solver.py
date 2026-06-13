@@ -10,17 +10,20 @@ from collections import Counter  # Import Counter for letter counting.
 DEFAULT_SOURCE = "The Donald J. Trump and The John F. Kennedy Memorial Center for the Performing Arts"  # Set the default anagram source phrase.
 
 
-def normalized_letter(character):  # Define a helper that converts a character into a comparable anagram letter.
+def normalized_letter(character, case_sensitive=False):  # Define a helper that converts a character into a comparable anagram letter.
     if character.isalpha():  # Check whether the character is a letter.
-        return character.upper()  # Return uppercase so matching is case-insensitive.
+        if case_sensitive:  # Check whether uppercase and lowercase should be treated as different letters.
+            return character  # Return the original letter so case matters.
+        else:  # Handle the default case-insensitive mode.
+            return character.upper()  # Return uppercase so matching is case-insensitive.
     else:  # Handle punctuation, spaces, and other non-letter characters.
         return None  # Return None so non-letters are ignored.
 
 
-def count_letters(text):  # Define a helper that counts only letters in a string.
+def count_letters(text, case_sensitive=False):  # Define a helper that counts only letters in a string.
     counts = Counter()  # Create an empty counter for letters.
     for character in text:  # Visit every character in the text.
-        letter = normalized_letter(character)  # Normalize the character into an uppercase letter or None.
+        letter = normalized_letter(character, case_sensitive)  # Normalize the character according to the case-sensitivity setting.
         if letter is not None:  # Check whether this character should count as a letter.
             counts[letter] += 1  # Add one use of this letter.
     return counts  # Return the completed letter counts.
@@ -45,6 +48,7 @@ class AnagramHighlighterApp:  # Define the main application class.
         self.root.geometry("980x760")  # Set a comfortable starting window size.
         self.source_labels = []  # Store label widgets that represent the source phrase.
         self.source_counts = Counter()  # Store the current source letter counts.
+        self.case_sensitive_var = tk.BooleanVar(value=False)  # Store whether matching should distinguish uppercase from lowercase.
         self.build_interface()  # Build all interface widgets.
         self.rebuild_source_letters()  # Build the initial source letter display.
         self.update_guess_highlights()  # Highlight the initial empty guess.
@@ -64,6 +68,8 @@ class AnagramHighlighterApp:  # Define the main application class.
 
         self.source_text = tk.Text(main_frame, height=4, wrap="word", undo=True)  # Create a multiline source text widget.
         self.source_text.pack(fill="x", pady=(2, 10))  # Place the source text widget.
+        self.case_sensitive_check = ttk.Checkbutton(main_frame, text="Case sensitive", variable=self.case_sensitive_var, command=self.on_case_sensitive_changed)  # Create a checkbox for case-sensitive matching.
+        self.case_sensitive_check.pack(anchor="w", pady=(0, 10))  # Place the checkbox below the source phrase field.
         self.source_text.insert("1.0", DEFAULT_SOURCE)  # Insert the default source phrase.
         self.source_text.bind("<<Modified>>", self.on_source_modified)  # Rebuild the source display when the source changes.
 
@@ -139,10 +145,10 @@ class AnagramHighlighterApp:  # Define the main application class.
             child.destroy()  # Remove the old widget.
         self.source_labels = []  # Reset the list of source labels.
         source = self.get_source_text()  # Read the source phrase.
-        self.source_counts = count_letters(source)  # Count the available source letters.
+        self.source_counts = count_letters(source, self.case_sensitive_var.get())  # Count source letters using the current case-sensitivity setting.
         columns = 36  # Choose how many source characters to show per row.
         for index, character in enumerate(source):  # Walk through each source character.
-            letter = normalized_letter(character)  # Normalize this source character.
+            letter = normalized_letter(character, self.case_sensitive_var.get())  # Normalize this source character using the current case-sensitivity setting.
             display_character = character  # Start with the original display character.
             if character == " ":  # Check whether the character is a space.
                 display_character = "·"  # Display spaces as visible dots.
@@ -154,7 +160,7 @@ class AnagramHighlighterApp:  # Define the main application class.
 
     def update_guess_highlights(self):  # Update all highlights and count labels.
         guess = self.get_guess_text()  # Read the current guess.
-        typed_counts = count_letters(guess)  # Count the letters typed in the guess.
+        typed_counts = count_letters(guess, self.case_sensitive_var.get())  # Count typed letters using the current case-sensitivity setting.
         usable_counts = Counter()  # Create a counter for letters that fit inside the source supply.
         overused_counts = Counter()  # Create a counter for letters that exceed the source supply.
         for letter in typed_counts:  # Visit each typed letter.
@@ -194,7 +200,7 @@ class AnagramHighlighterApp:  # Define the main application class.
         for index, character in enumerate(guess):  # Visit every character in the guess.
             start_index = f"1.0+{index}c"  # Compute the Tkinter start index for this character.
             end_index = f"1.0+{index + 1}c"  # Compute the Tkinter end index for this character.
-            letter = normalized_letter(character)  # Normalize the guess character.
+            letter = normalized_letter(character, self.case_sensitive_var.get())  # Normalize the guess character using the current case-sensitivity setting.
             if letter is None:  # Check whether this guess character is punctuation or spacing.
                 self.guess_text.tag_add("ignored", start_index, end_index)  # Mark non-letters as ignored.
             else:  # Handle real guess letters.
@@ -239,7 +245,10 @@ class AnagramHighlighterApp:  # Define the main application class.
         self.root.clipboard_clear()  # Clear the existing clipboard.
         self.root.clipboard_append(clipboard_text)  # Put the remaining letters onto the clipboard.
         self.root.update()  # Ask Tkinter to keep the clipboard contents available.
-
+    
+    def on_case_sensitive_changed(self):  # Handle changes to the case-sensitivity checkbox.
+        self.rebuild_source_letters()  # Recount and redraw the source letters using the new case rule.
+        self.update_guess_highlights()  # Recalculate the guess highlights using the new case rule.
 
 def main():  # Define the script entry point.
     root = tk.Tk()  # Create the Tkinter root window.
